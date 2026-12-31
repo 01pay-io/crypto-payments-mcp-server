@@ -9,7 +9,7 @@
  *  - Use a key with only the scopes the agent needs (invoices:read + invoices:write is enough to sell).
  *  - Withdrawals are NOT offered unless ONEPAY_MCP_ALLOW_PAYOUTS=1 is set AND the key has
  *    payouts:write. Even then they go only to addresses already whitelisted in the dashboard
- *    (24 h delay for new ones), within your daily limit, and above the review threshold an
+ *    (the first one works at once, a replacement after 24 h), within your daily limit, and above the review threshold an
  *    operator approves them.
  *  - The key never appears in tool output or logs. Every call goes to ONEPAY_URL only.
  */
@@ -18,7 +18,7 @@ import { createInterface } from 'node:readline'
 const KEY = process.env.ONEPAY_API_KEY ?? ''
 const BASE_RAW = process.env.ONEPAY_URL ?? ''
 const ALLOW_PAYOUTS = process.env.ONEPAY_MCP_ALLOW_PAYOUTS === '1'
-const VERSION = '1.0.0'
+const VERSION = '1.0.1'
 
 function fatal (msg) { process.stderr.write(`01pay-mcp: ${msg}\n`); process.exit(1) }
 if (!/^(?:01p|cg)_(live|test)_[A-Za-z0-9_-]{40}$/.test(KEY)) fatal('set ONEPAY_API_KEY to a 01Pay key (01p_live_…)')
@@ -119,7 +119,7 @@ const TOOLS = [
       if (a.order_id) q.set('order_id', a.order_id)
       if (a.status) q.set('status', a.status)
       if (a.limit) q.set('limit', String(a.limit))
-      return (await api('GET', '/v1/invoices' + (q.size ? `?${q}` : ''))).items
+      return (await api('GET', '/v1/invoices' + (String(q) && `?${q}`))).items
     },
   },
   {

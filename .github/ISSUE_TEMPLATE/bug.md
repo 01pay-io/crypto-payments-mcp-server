@@ -3,7 +3,7 @@ name: Bug
 about: Something does not work
 ---
 
-**Versions** (MCP, operating system, this package: 1.0.0)
+**Versions** (MCP, operating system, this package: 1.0.1)
 
 **What happens, and what you expected**
 
