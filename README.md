@@ -29,7 +29,7 @@ Then ask: "Make a payment link for 25 dollars, order A-1001" or "Has order A-100
 | Tool | What it does |
 |---|---|
 | `list_coins` | Coins, networks and minimum amounts |
-| `create_checkout` | A payment page where the customer picks the coin |
+| `create_checkout` | A payment page where the customer picks the coin. The price may be in dollars or in another currency |
 | `get_checkout` | Status of a payment page |
 | `create_invoice` | An invoice in a chosen coin, with an address |
 | `get_invoice` | Status of an invoice |

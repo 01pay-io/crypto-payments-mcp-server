@@ -18,7 +18,7 @@ import { createInterface } from 'node:readline'
 const KEY = process.env.ONEPAY_API_KEY ?? ''
 const BASE_RAW = process.env.ONEPAY_URL ?? ''
 const ALLOW_PAYOUTS = process.env.ONEPAY_MCP_ALLOW_PAYOUTS === '1'
-const VERSION = '1.0.1'
+const VERSION = '1.1.0'
 
 function fatal (msg) { process.stderr.write(`01pay-mcp: ${msg}\n`); process.exit(1) }
 if (!/^(?:01p|cg)_(live|test)_[A-Za-z0-9_-]{40}$/.test(KEY)) fatal('set ONEPAY_API_KEY to a 01Pay key (01p_live_…)')
@@ -52,6 +52,17 @@ async function api (method, path, body, headers = {}) {
 }
 
 const str = (description, extra = {}) => ({ type: 'string', description, ...extra })
+const PRICE = {
+  price_amount: { type: 'number', exclusiveMinimum: 0, description: 'Price in another currency, e.g. 1000. Needs price_currency.' },
+  price_currency: str('The currency of price_amount, e.g. "CZK" or "EUR".', { pattern: '^[A-Za-z]{3}$' }),
+}
+/** One price, never two: a wrong guess here would be a wrong sum for the buyer. */
+function price (a) {
+  const own = a.price_amount !== undefined || a.price_currency !== undefined
+  if (own === (a.amount_usd !== undefined) || (own && (a.price_amount === undefined || !a.price_currency))) throw new UserError('Send amount_usd, or price_amount with price_currency.')
+  return own ? { price_amount: a.price_amount, price_currency: String(a.price_currency).toUpperCase() } : { amount_usd: a.amount_usd }
+}
+
 const TOOLS = [
   {
     name: 'list_coins',
@@ -64,17 +75,18 @@ const TOOLS = [
     name: 'create_checkout',
     description: 'Create a payment link for an order. The buyer opens pay_url, picks a coin and pays. Repeating the same order_id returns the same checkout. Give the buyer the pay_url.',
     inputSchema: {
-      type: 'object', additionalProperties: false, required: ['order_id', 'amount_usd'],
+      type: 'object', additionalProperties: false, required: ['order_id'],
       properties: {
         order_id: str('Your unique order id (letters, digits, . : - # / _).', { maxLength: 100 }),
-        amount_usd: { type: 'number', exclusiveMinimum: 0, maximum: 1000000, description: 'Amount in US dollars.' },
+        amount_usd: { type: 'number', exclusiveMinimum: 0, maximum: 1000000, description: 'Price in US dollars. Send this, or price_amount with price_currency.' },
+        ...PRICE,
         description: str('Shown to the buyer, e.g. "Pro plan, 1 month".', { maxLength: 200 }),
         coins: { type: 'array', items: { type: 'string' }, maxItems: 60, description: 'Optional: offer only these, as "network:ticker" from list_coins.' },
         success_url: str('Optional https URL the buyer returns to after paying.'),
       },
     },
     annotations: { readOnlyHint: false, idempotentHint: true },
-    run: async (a) => api('POST', '/v1/checkouts', { order_id: a.order_id, amount_usd: a.amount_usd, description: a.description, coins: a.coins, success_url: a.success_url }),
+    run: async (a) => api('POST', '/v1/checkouts', { order_id: a.order_id, ...price(a), description: a.description, coins: a.coins, success_url: a.success_url }),
   },
   {
     name: 'get_checkout',
@@ -87,17 +99,18 @@ const TOOLS = [
     name: 'create_invoice',
     description: 'Create an invoice in one chosen coin and get the address and exact amount to pay (for showing payment details directly, without the hosted page).',
     inputSchema: {
-      type: 'object', additionalProperties: false, required: ['order_id', 'amount_usd', 'network', 'coin'],
+      type: 'object', additionalProperties: false, required: ['order_id', 'network', 'coin'],
       properties: {
         order_id: str('Your unique order id.', { maxLength: 100 }),
-        amount_usd: { type: 'number', exclusiveMinimum: 0, maximum: 1000000 },
+        amount_usd: { type: 'number', exclusiveMinimum: 0, maximum: 1000000, description: 'Price in US dollars. Send this, or price_amount with price_currency.' },
+        ...PRICE,
         network: str('"chain" from list_coins, e.g. tron'),
         coin: str('"ticker" from list_coins, e.g. trc20/usdt'),
         description: str('Optional.', { maxLength: 200 }),
       },
     },
     annotations: { readOnlyHint: false, idempotentHint: true },
-    run: async (a) => api('POST', '/v1/invoices', { order_id: a.order_id, amount_usd: a.amount_usd, network: a.network, coin: a.coin, description: a.description }),
+    run: async (a) => api('POST', '/v1/invoices', { order_id: a.order_id, ...price(a), network: a.network, coin: a.coin, description: a.description }),
   },
   {
     name: 'get_invoice',
